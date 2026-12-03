@@ -1,62 +1,54 @@
 import csv
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from routing.geo import lookup_place
+from routing.locations import find_place
 from routing.models import FuelStation
-from routing.stations import station_index
-
-
-def _col(row, *names):
-    for n in names:
-        for k, v in row.items():
-            if k and k.strip().lower() == n:
-                return (v or "").strip()
-    return ""
+from routing.stations import stations_by_cell
 
 
 class Command(BaseCommand):
-    help = "Load the fuel price CSV and place every station on the map (offline, no API calls)."
+    help = "Load the fuel prices CSV and find each station's location (no API calls)."
 
     def add_arguments(self, parser):
-        parser.add_argument("csv_path")
+        parser.add_argument("csv_file")
 
-    def handle(self, csv_path, **opts):
-        try:
-            f = open(csv_path, newline="", encoding="utf-8-sig")
-        except OSError as e:
-            raise CommandError(e)
-        best = {}  # one row per station: the lowest listed price
-        with f:
+    def handle(self, csv_file, **options):
+        # The file lists some stations more than once; keep the cheapest price for each.
+        cheapest = {}
+        with open(csv_file, newline="", encoding="utf-8-sig") as f:
             for row in csv.DictReader(f):
-                try:
-                    price = Decimal(_col(row, "retail price", "price"))
-                    opis = int(_col(row, "opis truckstop id", "id"))
-                except (InvalidOperation, ValueError):
-                    continue
-                if opis not in best or price < best[opis]["price"]:
-                    rack = _col(row, "rack id")
-                    best[opis] = dict(
-                        opis_id=opis, name=_col(row, "truckstop name", "name"),
-                        address=_col(row, "address"), city=_col(row, "city"),
-                        state=_col(row, "state").upper(), rack_id=int(rack) if rack.isdigit() else None,
+                station_id = int(row["OPIS Truckstop ID"])
+                price = Decimal(row["Retail Price"])
+                if station_id not in cheapest or price < cheapest[station_id].price:
+                    cheapest[station_id] = FuelStation(
+                        opis_id=station_id,
+                        name=row["Truckstop Name"].strip(),
+                        address=row["Address"].strip(),
+                        city=row["City"].strip(),
+                        state=row["State"].strip(),
+                        rack_id=int(row["Rack ID"]) if row["Rack ID"].strip().isdigit() else None,
                         price=price,
                     )
-        if not best:
-            raise CommandError("no rows read: check the CSV columns")
-        missing = 0
-        objs = []
-        for d in best.values():
-            hit = lookup_place(d["city"], d["state"])
-            missing += hit is None
-            objs.append(FuelStation(**d, lat=hit and hit[0], lon=hit and hit[1]))
+
+        not_found = 0
+        for station in cheapest.values():
+            point = find_place(station.city, station.state)
+            if point:
+                station.lat, station.lon = point
+            else:
+                not_found += 1
+
         with transaction.atomic():
             FuelStation.objects.all().delete()
-            FuelStation.objects.bulk_create(objs, batch_size=2000)
-        station_index.cache_clear()
-        self.stdout.write(self.style.SUCCESS(
-            f"Loaded {len(objs)} stations; {len(objs) - missing} placed on the map, "
-            f"{missing} skipped (town not found in the Census gazetteer)."
-        ))
+            FuelStation.objects.bulk_create(cheapest.values(), batch_size=1000)
+        stations_by_cell.cache_clear()
+
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"Loaded {len(cheapest)} stations. {not_found} could not be placed on the map "
+                "(towns outside the USA or not in the Census list) and will be ignored."
+            )
+        )

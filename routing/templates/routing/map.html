@@ -22,15 +22,15 @@
   <aside><h1>Could not plan this trip</h1><p>{{ error }}</p></aside>
 {% else %}
 <aside>
-  <h1>{{ trip.start.label }} → {{ trip.finish.label }}</h1>
-  <div class="muted">{{ trip.distance_miles }} miles · about {{ trip.drive_time_hours }} h driving</div>
+  <h1>{{ trip.start.name }} → {{ trip.finish.name }}</h1>
+  <div class="muted">{{ trip.distance_miles }} miles · about {{ trip.drive_hours }} h driving</div>
   <div class="total">Fuel cost ${{ trip.total_fuel_cost }}</div>
-  <div class="muted">{{ trip.total_gallons_purchased }} gallons bought · {{ trip.vehicle.miles_per_gallon }} mpg · {{ trip.vehicle.max_range_miles }} mi range</div>
+  <div class="muted">{{ trip.total_gallons }} gallons bought · {{ trip.assumptions.miles_per_gallon }} mpg · {{ trip.assumptions.tank_range_miles }} mi range</div>
   <h2>Fuel stops</h2>
   {% if trip.fuel_stops %}
   <ol>
     {% for s in trip.fuel_stops %}
-      <li><b>{{ s.name }}</b><br>{{ s.city }}, {{ s.state }} · mile {{ s.mile_marker }}<br>
+      <li><b>{{ s.name }}</b><br>{{ s.city }}, {{ s.state }} · mile {{ s.mile }}<br>
         ${{ s.price_per_gallon }}/gal × {{ s.gallons }} gal = <b>${{ s.cost }}</b></li>
     {% endfor %}
   </ol>
@@ -47,8 +47,8 @@
     maxZoom: 19, attribution: 'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, OpenStreetMap contributors'
   }).addTo(map);
   L.polyline(latlngs, { color: '#2563eb', weight: 5 }).addTo(map);
-  L.marker([trip.start.lat, trip.start.lon]).addTo(map).bindPopup('Start: ' + trip.start.label);
-  L.marker([trip.finish.lat, trip.finish.lon]).addTo(map).bindPopup('Finish: ' + trip.finish.label);
+  L.marker([trip.start.lat, trip.start.lon]).addTo(map).bindPopup('Start: ' + trip.start.name);
+  L.marker([trip.finish.lat, trip.finish.lon]).addTo(map).bindPopup('Finish: ' + trip.finish.name);
   trip.fuel_stops.forEach(s => L.circleMarker([s.lat, s.lon], { radius: 9, color: '#dc2626', fillOpacity: .9 })
     .addTo(map).bindTooltip(String(s.stop), { permanent: true, direction: 'center', className: 'stop-label' })
     .bindPopup(`<b>Stop ${s.stop}: ${s.name}</b><br>${s.city}, ${s.state}<br>$${s.price_per_gallon}/gal · ${s.gallons} gal · $${s.cost}`));
