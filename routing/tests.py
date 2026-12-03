@@ -52,6 +52,13 @@ class OptimizerTests(SimpleTestCase):
         # then the cheapest of the two $5 stations further on, topping up 350 miles
         self.assertAlmostEqual(sum(s.cost for s in stops), 45 * 2 + 35 * 5)
 
+    def test_stop_cost_avoids_tiny_top_ups(self):
+        # Arriving empty at A, a 1-gallon top-up to reach the 1-cent-cheaper B is only
+        # worth it when stops are free.
+        stations = [Station(100, 3.00), Station(110, 2.99)]
+        self.assertEqual(len(plan_fuel_stops(stations, 600, start_fuel_miles=100, stop_cost=0)), 2)
+        self.assertEqual(len(plan_fuel_stops(stations, 600, start_fuel_miles=100, stop_cost=15)), 1)
+
     def test_gap_longer_than_range_is_reported(self):
         with self.assertRaises(NoFeasiblePlan):
             plan_fuel_stops([Station(300, 3.0)], 1200)

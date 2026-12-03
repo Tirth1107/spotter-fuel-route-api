@@ -31,16 +31,18 @@ Open the `map_url` from the response in a browser to see the route and the stops
 | Method | Path | Returns |
 |---|---|---|
 | GET | `/api/route/?start=…&finish=…` | JSON plan (below) |
-| GET | `/api/route/map/?start=…&finish=…` | HTML map (Leaflet + OpenStreetMap) of the same plan |
+| GET | `/api/route/map/?start=…&finish=…` | HTML map (Leaflet + Esri street tiles, no key) of the same plan |
 
 `start` and `finish` accept `City, ST`, `City, State` or `lat,lon`.
-Optional: `start_fuel_miles` (0–500, default 500 = full tank at the start).
+Optional:
+- `start_fuel_miles` (0–500, default 500 = full tank at the start)
+- `stop_cost` (USD, default 15): what one fuel stop is worth in time when choosing stops. `0` gives the strictly cheapest plan, which can include 1-gallon top-ups to save a fraction of a cent.
 
 ### Response (shortened)
 
 ```json
 {
-  "distance_miles": 2810.4,
+  "distance_miles": 2810.5,
   "fuel_stops": [
     {"stop": 1, "mile_marker": 455.2, "name": "…", "city": "…", "state": "OH",
      "price_per_gallon": 3.199, "gallons": 45.5, "cost": 145.55}
@@ -65,10 +67,12 @@ Optional: `start_fuel_miles` (0–500, default 500 = full tank at the start).
 3. **Stations on the route** (`routing/stations.py`): stations sit in an in-memory grid
    built once per process; the route is sampled every 2 miles and every station within
    10 miles of it gets a mile marker. A coast-to-coast route takes tens of milliseconds.
-4. **Cheapest plan** (`routing/optimizer.py`): the classic gas-station greedy, which is
-   optimal for a fixed route. At each station, if a cheaper one is reachable on a full tank,
-   buy only enough to get there; otherwise fill up and go to the cheapest reachable one.
-   A test checks it against an exact dynamic-programming solver on 150 random routes.
+4. **Cheapest plan** (`routing/optimizer.py`): dynamic programming over (station, miles of
+   fuel in the tank) in 1-mile steps. At each station the truck drives past or stops and fills
+   to any level; each stop is charged `stop_cost` when comparing plans. A running minimum makes
+   each station O(500), so ~450 stations take well under 0.1 s. With `stop_cost=0` a test checks it
+   against a brute-force solver on 150 random routes. New York → Los Angeles: 6 stops and $705.52
+   (the strictly cheapest plan is $698.48 but needs 17 stops).
 5. **Caching**: identical trips are served from cache with no external call.
 
 ## Assumptions
@@ -78,7 +82,9 @@ Optional: `start_fuel_miles` (0–500, default 500 = full tank at the start).
 - A station counts as "on the route" if its town is within 10 miles of the road
   (`FUEL_CORRIDOR_MILES`). Station positions are town-level, since the CSV has addresses
   but no coordinates.
-- Stations whose town is not in the gazetteer are skipped (the load command prints how many).
+- Stations whose town is not in the gazetteer are skipped: 6,435 of 6,738 stations are placed;
+  the rest are in Canada (outside the USA) or tiny unincorporated postal towns.
+- The fuel cost counts only fuel; `stop_cost` only influences which stops are chosen.
 - The public OSRM demo server is fine for a demo; set `OSRM_URL` to a self-hosted OSRM for production.
 
 ## Tests

@@ -40,10 +40,10 @@ def _simplify(coords, miles, every=1.0):
     return out
 
 
-def plan_trip(start_text, finish_text, start_fuel_miles):
+def plan_trip(start_text, finish_text, start_fuel_miles, stop_cost):
     start = resolve_location(start_text)
     finish = resolve_location(finish_text)
-    key = "trip:" + hashlib.sha1(f"{start[:2]}|{finish[:2]}|{start_fuel_miles}".encode()).hexdigest()
+    key = "trip:" + hashlib.sha1(f"{start[:2]}|{finish[:2]}|{start_fuel_miles}|{stop_cost}".encode()).hexdigest()
     cached = cache.get(key)
     if cached:
         return {**cached, "cached": True}
@@ -59,7 +59,7 @@ def plan_trip(start_text, finish_text, start_fuel_miles):
         s.mile *= scale
     stops = plan_fuel_stops(
         on_route, route["miles"], max_range=settings.VEHICLE_RANGE_MILES,
-        mpg=settings.VEHICLE_MPG, start_fuel_miles=start_fuel_miles,
+        mpg=settings.VEHICLE_MPG, start_fuel_miles=start_fuel_miles, stop_cost=stop_cost,
     )
     result = {
         "start": {"query": start_text, "label": start[2], "lat": start[0], "lon": start[1]},
@@ -71,6 +71,7 @@ def plan_trip(start_text, finish_text, start_fuel_miles):
             "miles_per_gallon": settings.VEHICLE_MPG,
             "start_fuel_miles": settings.VEHICLE_RANGE_MILES if start_fuel_miles is None else start_fuel_miles,
         },
+        "stop_cost_used_for_planning": stop_cost,
         "fuel_stops": [
             {
                 "stop": n,
@@ -103,7 +104,8 @@ def plan_trip(start_text, finish_text, start_fuel_miles):
 
 def _trip_from_request(request):
     start_fuel = _float_param(request, "start_fuel_miles", None, 0, settings.VEHICLE_RANGE_MILES)
-    return plan_trip(request.GET.get("start", ""), request.GET.get("finish", ""), start_fuel)
+    stop_cost = _float_param(request, "stop_cost", settings.STOP_COST_USD, 0, 500)
+    return plan_trip(request.GET.get("start", ""), request.GET.get("finish", ""), start_fuel, stop_cost)
 
 
 def _error(status, message):

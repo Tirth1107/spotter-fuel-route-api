@@ -13,6 +13,7 @@
   .total { font-size: 22px; font-weight: 700; margin: 8px 0; }
   ol { padding-left: 20px; } li { margin-bottom: 8px; }
   .muted { color: #666; }
+  .stop-label { background: none; border: 0; box-shadow: none; color: #fff; font-weight: 700; }
   @media (max-width: 700px) { aside { position: static; width: auto; height: auto; } #map { position: static; height: 60vh; } }
 </style>
 </head>
@@ -40,16 +41,17 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
   const trip = JSON.parse(document.getElementById('trip-data').textContent);
-  const map = L.map('map');
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 18, attribution: '&copy; OpenStreetMap contributors'
+  const latlngs = trip.route.coordinates.map(([lon, lat]) => [lat, lon]);
+  const map = L.map('map').fitBounds(L.latLngBounds(latlngs), { padding: [20, 20] });
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 19, attribution: 'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, OpenStreetMap contributors'
   }).addTo(map);
-  const line = L.geoJSON(trip.route, { style: { color: '#2563eb', weight: 5 } }).addTo(map);
+  L.polyline(latlngs, { color: '#2563eb', weight: 5 }).addTo(map);
   L.marker([trip.start.lat, trip.start.lon]).addTo(map).bindPopup('Start: ' + trip.start.label);
   L.marker([trip.finish.lat, trip.finish.lon]).addTo(map).bindPopup('Finish: ' + trip.finish.label);
   trip.fuel_stops.forEach(s => L.circleMarker([s.lat, s.lon], { radius: 9, color: '#dc2626', fillOpacity: .9 })
-    .addTo(map).bindPopup(`<b>Stop ${s.stop}: ${s.name}</b><br>${s.city}, ${s.state}<br>$${s.price_per_gallon}/gal · ${s.gallons} gal · $${s.cost}`));
-  map.fitBounds(line.getBounds(), { padding: [20, 20] });
+    .addTo(map).bindTooltip(String(s.stop), { permanent: true, direction: 'center', className: 'stop-label' })
+    .bindPopup(`<b>Stop ${s.stop}: ${s.name}</b><br>${s.city}, ${s.state}<br>$${s.price_per_gallon}/gal · ${s.gallons} gal · $${s.cost}`));
 </script>
 {% endif %}
 </body>

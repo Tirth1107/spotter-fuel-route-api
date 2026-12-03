@@ -62,13 +62,22 @@ def place_index():
     path = Path(settings.BASE_DIR) / "data" / "us_places.csv"
     with open(path, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
-            key = (row["state"].upper(), normalize_place(row["name"]))
-            index.setdefault(key, (float(row["lat"]), float(row["lon"])))
+            point = (float(row["lat"]), float(row["lon"]))
+            state = row["state"].upper()
+            names = {normalize_place(row["name"])}
+            # "Nashville-Davidson metropolitan government (balance)" -> also "nashville"
+            if "-" in row["name"]:
+                names.add(normalize_place(row["name"].split("-")[0]))
+            for name in names:
+                index.setdefault((state, name), point)
+                index.setdefault((state, name.replace(" ", "")), point)  # "Mc Calla" == "McCalla"
     return index
 
 
 def lookup_place(city, state):
-    return place_index().get((state.strip().upper(), normalize_place(city)))
+    name, state = normalize_place(city), state.strip().upper()
+    idx = place_index()
+    return idx.get((state, name)) or idx.get((state, name.replace(" ", "")))
 
 
 _LATLON = re.compile(r"^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$")

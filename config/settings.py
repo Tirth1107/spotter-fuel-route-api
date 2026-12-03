@@ -110,3 +110,6 @@ VEHICLE_RANGE_MILES = 500
 VEHICLE_MPG = 10
 FUEL_CORRIDOR_MILES = float(os.environ.get("FUEL_CORRIDOR_MILES", "10"))
 TRIP_CACHE_SECONDS = 60 * 60
+# Dollars a fuel stop "costs" in time when choosing stops (not added to the fuel bill).
+# ?stop_cost=0 gives the strictly cheapest plan, which may include tiny top-ups.
+STOP_COST_USD = float(os.environ.get("STOP_COST_USD", "15"))
