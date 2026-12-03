@@ -1,12 +1,56 @@
 {
-  "info": {"name": "Fuel Route API", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
-  "variable": [{"key": "base", "value": "http://127.0.0.1:8000"}],
+  "info": {
+    "name": "Fuel Route API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base",
+      "value": "http://127.0.0.1:8000"
+    }
+  ],
   "item": [
-    {"name": "New York -> Los Angeles", "request": {"method": "GET", "url": "{{base}}/api/route/?start=New York, NY&finish=Los Angeles, CA"}},
-    {"name": "Chicago -> Dallas", "request": {"method": "GET", "url": "{{base}}/api/route/?start=Chicago, IL&finish=Dallas, TX"}},
-    {"name": "Seattle -> Miami (lat,lon input)", "request": {"method": "GET", "url": "{{base}}/api/route/?start=47.6062,-122.3321&finish=25.7617,-80.1918"}},
-    {"name": "Strictly cheapest (stop_cost=0)", "request": {"method": "GET", "url": "{{base}}/api/route/?start=New York, NY&finish=Los Angeles, CA&stop_cost=0"}},
-    {"name": "Short trip, no stop needed", "request": {"method": "GET", "url": "{{base}}/api/route/?start=Denver, CO&finish=Colorado Springs, CO"}},
-    {"name": "Error: outside the USA", "request": {"method": "GET", "url": "{{base}}/api/route/?start=Toronto, ON&finish=Chicago, IL"}}
+    {
+      "name": "New York -> Los Angeles",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/route/?start=New York, NY&finish=Los Angeles, CA"
+      }
+    },
+    {
+      "name": "Chicago -> Dallas",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/route/?start=Chicago, IL&finish=Dallas, TX"
+      }
+    },
+    {
+      "name": "Seattle -> Miami (lat,lon input)",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/route/?start=47.6062,-122.3321&finish=25.7617,-80.1918"
+      }
+    },
+    {
+      "name": "Cheapest possible plan (stop_cost=0)",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/route/?start=New York, NY&finish=Los Angeles, CA&stop_cost=0"
+      }
+    },
+    {
+      "name": "Short trip, no stop needed",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/route/?start=Denver, CO&finish=Colorado Springs, CO"
+      }
+    },
+    {
+      "name": "Error: outside the USA",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/route/?start=Toronto, ON&finish=Chicago, IL"
+      }
+    }
   ]
 }

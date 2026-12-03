@@ -1,94 +1,110 @@
 # Fuel Route API
 
-A Django API that takes a start and finish anywhere in the USA and returns:
+Give it a start and finish in the USA and it returns the driving route, where to fuel up
+so the trip is as cheap as possible, and the total fuel cost.
 
-- the driving route (GeoJSON) and a link to an interactive map of it,
-- the cheapest places to fuel up along the way, for a vehicle with a **500-mile range**,
-- the total fuel cost at **10 miles per gallon**.
+- Truck range: 500 miles per tank
+- Fuel economy: 10 miles per gallon
+- Fuel prices: `data/fuel-prices-for-be-assessment.csv`
+- Routing: [OSRM](https://project-osrm.org/) public server (free, no API key), **one call per trip**
 
-It makes **one** call to an external API per trip (the OSRM route), and nothing else
-leaves the server: fuel stations and "City, ST" inputs are placed on the map from the
-US Census gazetteer bundled in `data/`.
-
-## Run it
+## Setup
 
 ```bash
-python -m venv .venv && . .venv/bin/activate
+python -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 python manage.py migrate
 python manage.py load_fuel_stations data/fuel-prices-for-be-assessment.csv
 python manage.py runserver
 ```
 
-```bash
-curl "http://127.0.0.1:8000/api/route/?start=New%20York,%20NY&finish=Los%20Angeles,%20CA"
+## Usage
+
+```
+GET /api/route/?start=New York, NY&finish=Los Angeles, CA
 ```
 
-Open the `map_url` from the response in a browser to see the route and the stops.
+`start` and `finish` can be `City, ST`, `City, State` or `lat,lon`.
 
-### Endpoints
+Optional parameters:
 
-| Method | Path | Returns |
+| Parameter | Default | Meaning |
 |---|---|---|
-| GET | `/api/route/?start=…&finish=…` | JSON plan (below) |
-| GET | `/api/route/map/?start=…&finish=…` | HTML map (Leaflet + Esri street tiles, no key) of the same plan |
+| `start_fuel_miles` | 500 | How much range is in the tank at the start |
+| `stop_cost` | 15 | Dollars one fuel stop is worth in time. Used only to choose stops, not added to the cost. `0` gives the cheapest possible plan, even if it means stopping for 1 gallon to save a cent |
 
-`start` and `finish` accept `City, ST`, `City, State` or `lat,lon`.
-Optional:
-- `start_fuel_miles` (0–500, default 500 = full tank at the start)
-- `stop_cost` (USD, default 15): what one fuel stop is worth in time when choosing stops. `0` gives the strictly cheapest plan, which can include 1-gallon top-ups to save a fraction of a cent.
-
-### Response (shortened)
+Example response (cut down):
 
 ```json
 {
+  "start": {"name": "New York, NY", "lat": 40.66, "lon": -73.94},
+  "finish": {"name": "Los Angeles, CA", "lat": 34.02, "lon": -118.41},
   "distance_miles": 2810.5,
+  "drive_hours": 50.3,
+  "total_fuel_cost": 705.52,
+  "total_gallons": 231.0,
   "fuel_stops": [
-    {"stop": 1, "mile_marker": 455.2, "name": "…", "city": "…", "state": "OH",
-     "price_per_gallon": 3.199, "gallons": 45.5, "cost": 145.55}
+    {
+      "stop": 1,
+      "mile": 396.2,
+      "name": "SHEETZ #639",
+      "city": "Youngstown",
+      "state": "OH",
+      "price_per_gallon": 3.059,
+      "gallons": 35.7,
+      "cost": 109.21
+    }
   ],
-  "total_gallons_purchased": 231.0,
-  "total_fuel_cost": 742.18,
-  "route": {"type": "LineString", "coordinates": [[-74.0, 40.7], "…"]},
-  "map_url": "http://127.0.0.1:8000/api/route/map/?start=…",
-  "external_api_calls": 1,
-  "timing_ms": {"routing_api": 1300, "optimisation": 40},
+  "route": {"type": "LineString", "coordinates": [[-73.94, 40.66], "..."]},
+  "map_url": "http://127.0.0.1:8000/api/route/map/?start=New York, NY&finish=Los Angeles, CA",
+  "routing_api_calls": 1,
+  "timing_ms": {"routing_api": 1256, "total": 1367},
   "cached": false
 }
 ```
 
+Open `map_url` in a browser to see the route and the numbered fuel stops on a map.
+`postman_collection.json` has a few ready-made requests.
+
 ## How it works
 
-1. **Load once** (`load_fuel_stations`): reads the price CSV, keeps the lowest price per
-   station, and gives each station the coordinates of its town from the Census gazetteer
-   (places + county subdivisions, public domain). No geocoding API, so loading is instant.
-2. **Route** (`routing/routing_api.py`): one request to OSRM (`router.project-osrm.org`,
-   free, no key) for the full road geometry, distance and time.
-3. **Stations on the route** (`routing/stations.py`): stations sit in an in-memory grid
-   built once per process; the route is sampled every 2 miles and every station within
-   10 miles of it gets a mile marker. A coast-to-coast route takes tens of milliseconds.
-4. **Cheapest plan** (`routing/optimizer.py`): dynamic programming over (station, miles of
-   fuel in the tank) in 1-mile steps. At each station the truck drives past or stops and fills
-   to any level; each stop is charged `stop_cost` when comparing plans. A running minimum makes
-   each station O(500), so ~450 stations take well under 0.1 s. With `stop_cost=0` a test checks it
-   against a brute-force solver on 150 random routes. New York → Los Angeles: 6 stops and $705.52
-   (the strictly cheapest plan is $698.48 but needs 17 stops).
-5. **Caching**: identical trips are served from cache with no external call.
+**Loading stations** (`load_fuel_stations`). The CSV has addresses but no coordinates, and
+geocoding 6,700 addresses through a free API would be slow and rate-limited. Instead, each
+station gets the coordinates of its town from the US Census gazetteer (`data/us_places.csv`,
+public domain). 6,434 of 6,738 stations are placed; the rest are in Canada or in tiny
+unincorporated towns. Duplicate rows keep the lowest price.
+
+**Route** (`routing/osrm.py`). One request to OSRM returns the full road geometry, distance
+and drive time.
+
+**Stations along the route** (`routing/stations.py`). Stations are kept in memory in a grid of
+0.25° cells. The route is checked every 2 miles, and any station whose town is within 10 miles
+of the road is kept with its mile marker.
+
+**Choosing stops** (`routing/fuel_planner.py`). Dynamic programming over (station, fuel left
+in the tank in miles). At each station the truck either drives past or stops and fills up to
+any level. This finds the cheapest plan, and the `stop_cost` keeps it from making silly
+1-gallon stops. For New York to Los Angeles it picks 6 stops for $705.52; the strictly
+cheapest plan is $698.48 but needs 17 stops.
+
+**Caching**. The same trip is served from cache for an hour without calling OSRM again.
+
+A coast-to-coast request takes about 1.3 seconds, almost all of it waiting for OSRM. Planning
+takes under 0.1 seconds, and a cached trip about 5 ms.
 
 ## Assumptions
 
-- The vehicle starts with a full tank (change with `start_fuel_miles`); the total cost is
-  the fuel bought along the way.
-- A station counts as "on the route" if its town is within 10 miles of the road
-  (`FUEL_CORRIDOR_MILES`). Station positions are town-level, since the CSV has addresses
-  but no coordinates.
-- Stations whose town is not in the gazetteer are skipped: 6,435 of 6,738 stations are placed;
-  the rest are in Canada (outside the USA) or tiny unincorporated postal towns.
-- The fuel cost counts only fuel; `stop_cost` only influences which stops are chosen.
-- The public OSRM demo server is fine for a demo; set `OSRM_URL` to a self-hosted OSRM for production.
+- The truck starts with a full tank, so the total cost is the fuel bought along the way.
+- Station locations are town-level, since the CSV doesn't include coordinates.
+- Detours to reach a station aren't counted in the distance.
+- The public OSRM server is fine for a demo. Set `OSRM_URL` to use your own.
 
 ## Tests
 
 ```bash
 python manage.py test
 ```
+
+The fuel planner tests include a brute-force check on 150 random trips. The API tests mock
+the OSRM call.
